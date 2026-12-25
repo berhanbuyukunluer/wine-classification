@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#24141b">
+  <title>Vinea — Şarap sınıflandırma</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="shell">
+    <nav class="topbar" aria-label="Üst menü">
+      <a class="brand" href="/"><span class="brand-icon">✳</span><span>vinea<span class="brand-dot">.</span></span></a>
+      <span class="top-label"><span class="top-dot"></span> WINE ANALİZİ</span>
+    </nav>
+
+    <main>
+      <section class="intro">
+        <div class="intro-copy">
+          <div class="eyebrow"><span></span> VERİDEN KEŞFE</div>
+          <h1>Her şarabın bir<br><em>karakteri var.</em></h1>
+          <p>Kimyasal özellikleri girin, modelinizin şarabı hangi sınıfta gördüğünü keşfedin.</p>
+          <div class="intro-meta"><span><b>13</b> özellik</span><i></i><span><b>3</b> olası sınıf</span><i></i><span>Yerel analiz</span></div>
+        </div>
+        <div class="intro-art" aria-hidden="true"><div class="art-ring ring-one"></div><div class="art-ring ring-two"></div><div class="art-circle"><div class="grape g1"></div><div class="grape g2"></div><div class="grape g3"></div><div class="grape g4"></div><div class="grape g5"></div><div class="grape g6"></div><div class="grape g7"></div><div class="grape g8"></div><div class="grape g9"></div><div class="leaf"></div></div><span class="art-caption">Nº 01 / WINE STUDY</span></div>
+      </section>
+
+      <div class="workspace">
+        <div class="section-heading"><div><div class="section-kicker">01 / ÖRNEK BİLGİLERİ</div><h2>Analize başlayalım</h2><p>Örneğin kimyasal ölçümlerini aşağıya girin.</p></div><div id="status" class="status" role="status"><span class="status-dot"></span><span id="status-text">Model kontrol ediliyor…</span></div></div>
+        <form id="form">
+          <div class="form-top"><div><h3>Kimyasal özellikler</h3><p>Değerleri veri setindeki orijinal haliyle girin.</p></div><span class="required-note"><span>*</span> Tüm alanlar gerekli</span></div>
+          <div class="example-row"><div><strong>Örnek bir değer seti deneyin</strong><p>Wine veri setinden bir satır yüklenir; mevcut alanlar değiştirilir.</p></div><button id="fill-example" class="example-button" type="button">Örnek verileri doldur <span aria-hidden="true">↗</span></button></div>
+          <div id="fields" class="grid"></div>
+          <div class="form-bottom"><div class="form-hint"><span class="hint-icon">i</span> Ondalıklı değerler kullanabilirsiniz.</div><button id="submit" disabled><span>Tahmini hesapla</span><span class="button-arrow">↗</span></button></div>
+        </form>
+        <section id="result" class="result" hidden aria-live="polite"></section>
+      </div>
+    </main>
+    <footer><span class="footer-brand">vinea<span>.</span></span><span>Biraz veri, biraz keşif.</span><span>WINE SINIFLANDIRMA / 2026</span></footer>
+  </div>
+<script>
+const names = ['alcohol','malic_acid','ash','alcalinity_of_ash','magnesium','total_phenols','flavanoids','nonflavanoid_phenols','proanthocyanins','color_intensity','hue','od280/od315_of_diluted_wines','proline'];
+const labels = ['Alkol','Malik asit','Kül','Kül alkalinitesi','Magnezyum','Toplam fenoller','Flavonoidler','Flavonoid olmayan fenoller','Proantosiyaninler','Renk yoğunluğu','Renk tonu','OD280/OD315','Prolin'];
+const fields = document.querySelector('#fields'), status = document.querySelector('#status'), statusText = document.querySelector('#status-text'), button = document.querySelector('#submit'), result = document.querySelector('#result');
+names.forEach((name, i) => {
+  const label = document.createElement('label'); label.className = 'field';
+  const title = document.createElement('span'); title.className = 'field-title'; title.textContent = labels[i];
+  const input = document.createElement('input'); input.type = 'number'; input.step = 'any'; input.required = true; input.name = name; input.placeholder = 'Değer girin'; input.setAttribute('aria-label', `${labels[i]} (${name})`);
+  const detail = document.createElement('small'); detail.textContent = name;
+  label.append(title, input, detail); fields.append(label);
+});
+const example = [14.23, 1.71, 2.43, 15.6, 127, 2.8, 3.06, 0.28, 2.29, 5.64, 1.04, 3.92, 1065];
+document.querySelector('#fill-example').addEventListener('click', () => {
+  fields.querySelectorAll('input').forEach((input, i) => { input.value = example[i]; });
+  result.hidden = true;
+});
+fields.addEventListener('input', () => { result.hidden = true; });
+async function checkStatus() {
+  if (location.protocol === 'file:') { statusText.textContent = 'Tahmin için sunucuyu başlatın ve http://127.0.0.1:8000 adresini açın.'; status.classList.remove('ready'); button.disabled = true; return; }
+  try { const response = await fetch('/api/status'); const data = await response.json(); statusText.textContent = data.ready ? 'Model hazır' : data.message; status.classList.toggle('ready', data.ready); button.disabled = !data.ready; }
+  catch { statusText.textContent = 'Sunucuya bağlanılamadı.'; status.classList.remove('ready'); button.disabled = true; }
+}
+checkStatus();
+document.querySelector('#form').addEventListener('submit', async event => {
+  event.preventDefault(); result.hidden = true; button.disabled = true;
+  try {
+    const values = [...fields.querySelectorAll('input')].map(input => Number(input.value));
+    const response = await fetch('/api/predict', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({features:values})});
+    const data = await response.json(); if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Girdileri kontrol edin.');
+    result.replaceChildren();
+    const heading = document.createElement('div'); heading.className = 'result-heading';
+    const label = document.createElement('div'); label.innerHTML = '<div class="section-kicker">02 / ANALİZ SONUCU</div><h2>Sonuçlar hazır.</h2><p>Modelin bu örnek için hesapladığı skorlar</p>';
+    const badge = document.createElement('div'); badge.className = 'class-badge'; badge.textContent = `Sınıf ${data.class}`; heading.append(label, badge); result.append(heading);
+    const scores = document.createElement('div'); scores.className = 'scores';
+    data.probabilities.forEach((p, i) => { const row = document.createElement('div'); row.className = 'score'; const top = document.createElement('div'); top.className = 'score-top'; const name = document.createElement('span'); name.textContent = `Sınıf ${i + 1}`; const value = document.createElement('strong'); value.textContent = `%${(p * 100).toFixed(2)}`; top.append(name, value); const track = document.createElement('div'); track.className = 'track'; const bar = document.createElement('div'); bar.className = 'bar'; bar.style.width = `${Math.max(0, Math.min(100, p * 100))}%`; track.append(bar); row.append(top, track); scores.append(row); });
+    result.append(scores); result.hidden = false; result.scrollIntoView({behavior:'smooth', block:'nearest'});
+  } catch (error) { result.textContent = error.message; result.hidden = false; }
+  finally { await checkStatus(); }
+});
+</script>
+</body>
+</html>
+
